@@ -77,6 +77,10 @@ export const CAMPUSES = [
 
 export const CAMPUS_OPTIONS = ['Semua Kampus', ...CAMPUSES.map((c) => c.name)]
 
+export function replaceKosts(next) {
+  KOSTS.splice(0, KOSTS.length, ...next)
+}
+
 export const getCampus = (name) => {
   const key = String(name || '').trim().toLowerCase()
   if (!key) return undefined

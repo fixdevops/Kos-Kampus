@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { INITIAL_NOTIFICATIONS, KOSTS } from './data'
+import { INITIAL_NOTIFICATIONS, KOSTS, replaceKosts } from './data'
+import { fetchVerifiedKosts } from './supabase'
 
 const AppContext = createContext(null)
 
@@ -38,6 +39,7 @@ export function AppProvider({ children }) {
   const [notifEnabled, setNotifEnabled] = useState(() => load('notifEnabled', true))
   const [recentSearches, setRecentSearches] = useState(() => load('recentSearches', []))
   const [toast, setToast] = useState(null)
+  const [kostsVersion, setKostsVersion] = useState(0)
   const toastTimer = useRef(null)
 
   const [history, setHistory] = useState([{ name: 'home', params: {} }])
@@ -57,6 +59,18 @@ export function AppProvider({ children }) {
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'
   }, [darkMode])
+
+  // Optional production backend: use Supabase verified kosts when configured;
+  // keep bundled Bojonegoro data as offline/fallback seed.
+  useEffect(() => {
+    let active = true
+    fetchVerifiedKosts().then((rows) => {
+      if (!active || !rows?.length) return
+      replaceKosts(rows)
+      setKostsVersion((v) => v + 1)
+    }).catch(() => {})
+    return () => { active = false }
+  }, [])
 
   const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type, id: uid() })
@@ -208,9 +222,10 @@ export function AppProvider({ children }) {
     darkMode, setDarkMode, notifEnabled, setNotifEnabled,
     recentSearches, addRecentSearch,
     toast, showToast, route, navigate, goBack, switchTab, canGoBack,
+    kosts: KOSTS, kostsVersion,
   }), [onboarded, user, login, logout, updateProfile, setRole, favorites, toggleFavorite, bookings, addBooking, cancelBooking, updateBookingStatus,
     listings, addListing, chats, sendMessage, notifications, markRead, markAllRead, darkMode, notifEnabled, recentSearches, addRecentSearch,
-    toast, showToast, route, navigate, goBack, switchTab, canGoBack])
+    toast, showToast, route, navigate, goBack, switchTab, canGoBack, kostsVersion])
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
