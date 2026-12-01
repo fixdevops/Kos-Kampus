@@ -10,5 +10,20 @@ export default defineConfig({
     emptyOutDir: true,
     chunkSizeWarningLimit: 1200,
   },
-  server: { host: true, port: 5173 },
+  server: {
+    host: true,
+    port: 5173,
+    watch: {
+      ignored: [
+        '**/node_modules/**',
+        '**/.git/**',
+        '**/dist/**',
+        '**/android/**',
+        '**/supabase/**',
+        '**/*.apk',
+        '**/*.aab',
+        '**/KOSKAMPUS.apk',
+      ],
+    },
+  },
 })
