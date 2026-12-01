@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { INITIAL_NOTIFICATIONS, KOSTS, replaceKosts } from './data'
-import { fetchVerifiedKosts } from './supabase'
+import { CAMPUSES, INITIAL_NOTIFICATIONS, KOSTS, getCampus, replaceKosts } from './data'
+import { fetchVerifiedKosts, supabase } from './supabase'
+import { clearPendingSupabase, exchangeSupabaseCallback, readPendingSupabase, supabaseSignOut } from './supabaseAuth'
 
 const AppContext = createContext(null)
 
@@ -90,6 +91,7 @@ export function AppProvider({ children }) {
   const login = useCallback((data) => {
     const role = data.role || 'pencari'
     const profile = {
+      id: data.id || '',
       name: data.name || (role === 'admin' ? 'Admin KOSKAMPUS' : role === 'pemilik' ? 'Ibu Sari' : 'Mahasiswa KOSKAMPUS'),
       email: data.email || `${role}@koskampus.id`,
       phone: data.phone || '0812-0000-0000',
@@ -97,7 +99,7 @@ export function AppProvider({ children }) {
       role,
       provider: data.provider || 'local',
       photo: data.photo || '',
-      googleId: data.googleId || '',
+      googleId: data.googleId || data.id || '',
       initials: (data.name || 'MK').split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase(),
     }
     setUser(profile)
@@ -106,6 +108,82 @@ export function AppProvider({ children }) {
     switchTab(roleHome(role))
   }, [showToast, switchTab])
 
+  const syncSupabaseUser = useCallback(async (user) => {
+    if (!supabase || !user) return
+
+    let profile = null
+    try {
+      const { data } = await supabase
+        .from('profiles')
+        .select('name,email,phone,role,campus_id,avatar_url')
+        .eq('id', user.id)
+        .maybeSingle()
+      profile = data
+    } catch { /* profile row may not exist yet */ }
+
+    const pending = readPendingSupabase()
+    const campusId = profile?.campus_id
+    const campusFromDb = CAMPUSES.find((c) => c.id === campusId)
+    const name = profile?.name || user.user_metadata?.full_name || user.user_metadata?.name || user.email || 'Pengguna Google'
+    const role = ['pencari', 'pemilik', 'admin'].includes(pending.role || profile?.role || '')
+      ? (pending.role || profile.role)
+      : 'pencari'
+    const campus = pending.campus || campusFromDb?.name || 'Universitas Bojonegoro (UNIGORO)'
+
+    login({
+      id: user.id,
+      name,
+      email: profile?.email || user.email || '',
+      phone: profile?.phone || '',
+      campus,
+      role,
+      provider: 'supabase-google',
+      photo: profile?.avatar_url || user.user_metadata?.avatar_url || user.user_metadata?.picture || '',
+      googleId: user.id,
+    })
+    clearPendingSupabase()
+  }, [login])
+
+  // Supabase Google login: sync real Supabase Auth session + profiles row.
+  useEffect(() => {
+    if (!supabase) return
+
+    let disposed = false
+    let listenerHandle = null
+    let subscription = null
+
+    const safeSync = async (session) => {
+      if (!disposed && session?.user) await syncSupabaseUser(session.user)
+    }
+
+    supabase.auth.getSession().then(({ data }) => safeSync(data.session)).catch(() => {})
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') {
+        if (!disposed) { setUser(null); setOnboarded(true) }
+        return
+      }
+      if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') {
+        safeSync(session)
+      }
+    })
+    subscription = data.subscription
+
+    ;(async () => {
+      try {
+        const { App } = await import('@capacitor/app')
+        listenerHandle = await App.addListener('appUrlOpen', async ({ url }) => {
+          try { await exchangeSupabaseCallback(url) } catch { /* invalid callback ignored */ }
+        })
+      } catch { /* web-only fallback */ }
+    })()
+
+    return () => {
+      disposed = true
+      subscription?.unsubscribe()
+      listenerHandle?.remove?.()
+    }
+  }, [syncSupabaseUser])
+
   const setRole = useCallback((role) => {
     setUser((u) => (u ? { ...u, role } : { name: 'Pengguna KOSKAMPUS', email: 'demo@koskampus.id', campus: 'Universitas Bojonegoro (UNIGORO)', role, initials: 'PK' }))
     switchTab(roleHome(role))
@@ -113,16 +191,28 @@ export function AppProvider({ children }) {
   }, [showToast, switchTab])
 
   const logout = useCallback(() => {
+    supabaseSignOut().catch(() => {})
     setUser(null)
     switchTab('home')
     showToast('Kamu sudah keluar akun')
   }, [showToast, switchTab])
 
   const updateProfile = useCallback((data) => {
+    let snapshot = null
     setUser((u) => {
       if (!u) return u
+      snapshot = u
       return { ...u, ...data, initials: (data.name || u.name).split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase() }
     })
+
+    if (supabase && snapshot?.id) {
+      const selectedCampus = getCampus(data.campus)
+      supabase.from('profiles').update({
+        name: data.name || snapshot.name,
+        phone: data.phone ?? snapshot.phone ?? '',
+        campus_id: selectedCampus?.id || null,
+      }).eq('id', snapshot.id).then(() => {}).catch(() => {})
+    }
     showToast('Profil berhasil diperbarui')
   }, [showToast])
 

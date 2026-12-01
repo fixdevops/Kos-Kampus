@@ -56,4 +56,19 @@ await supabase
   .eq('campus_id', 'c1') // UNIGORO
 ```
 
-The web app in this repo currently uses `src/data.js` + `localStorage`; this schema is ready for wiring, but it is not automatically connected unless `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are added and the app is updated to call Supabase.
+Kost retrieval is wired when `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are added. If the DB is empty/unavailable, the app falls back to bundled demo kosts + `localStorage`. App-local bookings/favorites/chat are still not backed by Supabase writes unless you add that separately.
+
+## Google login
+
+The app uses **Supabase Auth** `signInWithOAuth({ provider: 'google' })` when Supabase is configured.
+
+In Supabase Dashboard:
+
+1. Authentication → Providers → Google → enable.
+2. Add Google OAuth Client ID + Secret (from Google Cloud). You do **not** need `VITE_GOOGLE_WEB_CLIENT_ID` for the Supabase path.
+3. Authentication → URL Configuration → add redirects:
+   - `http://localhost:5173`
+   - your production web origin
+   - `com.koskampus.app://auth-callback` for Android
+4. Android scheme `com.koskampus.app` + host `auth-callback` is in `android/app/src/main/AndroidManifest.xml`.
+5. `0001_koskampus_schema.sql` creates `profiles` + `on_auth_user_created` trigger.

@@ -6,6 +6,8 @@ import {
 import { useApp } from '../store'
 import { CAMPUSES, ROLES } from '../data'
 import { demoGoogleProfile, googleConfig, signInWithGoogle } from '../googleAuth'
+import { supabase } from '../supabase'
+import { signInWithSupabaseGoogle } from '../supabaseAuth'
 import { Field } from '../components/UI'
 
 const ROLE_ICONS = { search: Search, building: Building2, shield: ShieldCheck }
@@ -35,6 +37,10 @@ export default function Auth() {
     setError('')
     setGoogleLoading(true)
     try {
+      if (supabase) {
+        await signInWithSupabaseGoogle({ role: form.role, campus: form.campus || CAMPUSES[0].name })
+        return
+      }
       const profile = googleConfig.configured ? await signInWithGoogle() : demoGoogleProfile()
       login({ ...profile, role: form.role, campus: form.campus || CAMPUSES[0].name })
     } catch (err) {
@@ -92,7 +98,7 @@ export default function Auth() {
         <button className="google-btn" onClick={googleLogin} disabled={googleLoading}>
           <GoogleMark /> {googleLoading ? 'Menghubungkan ke Google...' : 'Lanjutkan dengan Google'}
         </button>
-        {!googleConfig.configured && (
+        {!supabase && !googleConfig.configured && (
           <p className="center tiny muted" style={{ marginTop: 7 }}>
             Mode demo Google aktif — isi Client ID di .env untuk login Google asli
           </p>
