@@ -1,0 +1,22 @@
+{
+  "appId": "com.koskampus.app",
+  "appName": "KOSKAMPUS",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "compileSdkVersion": 35,
+    "minSdkVersion": 22,
+    "targetSdkVersion": 35
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 900,
+      "backgroundColor": "#0B6E5E",
+      "showSpinner": false
+    }
+  }
+}

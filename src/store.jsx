@@ -1,0 +1,222 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { INITIAL_NOTIFICATIONS, KOSTS } from './data'
+
+const AppContext = createContext(null)
+
+function load(key, fallback) {
+  try {
+    const raw = localStorage.getItem('koskampus:' + key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function save(key, value) {
+  try { localStorage.setItem('koskampus:' + key, JSON.stringify(value)) } catch { /* storage unavailable */ }
+}
+
+const now = () => new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+const uid = () => Math.random().toString(36).slice(2, 10)
+
+const AUTO_REPLIES = [
+  'Halo! Terima kasih sudah menghubungi kami. Kamar masih tersedia kok 😊',
+  'Boleh booking kapan saja ya. untuk detail biaya bisa dilihat di halaman kost.',
+  'Silakan datang survei dulu kalau mau, kami siap bantu!',
+  'Untuk pembayaran bisa DP dulu sisanya saat masuk kamar.',
+]
+
+export function AppProvider({ children }) {
+  const [onboarded, setOnboarded] = useState(() => load('onboarded', false))
+  const [user, setUser] = useState(() => load('user', null))
+  const [favorites, setFavorites] = useState(() => load('favorites', []))
+  const [bookings, setBookings] = useState(() => load('bookings', []))
+  const [listings, setListings] = useState(() => load('listings', []))
+  const [chats, setChats] = useState(() => load('chats', {}))
+  const [notifications, setNotifications] = useState(() => load('notifications', INITIAL_NOTIFICATIONS))
+  const [darkMode, setDarkMode] = useState(() => load('darkMode', false))
+  const [notifEnabled, setNotifEnabled] = useState(() => load('notifEnabled', true))
+  const [recentSearches, setRecentSearches] = useState(() => load('recentSearches', []))
+  const [toast, setToast] = useState(null)
+  const toastTimer = useRef(null)
+
+  const [history, setHistory] = useState([{ name: 'home', params: {} }])
+  const route = history[history.length - 1]
+
+  useEffect(() => save('onboarded', onboarded), [onboarded])
+  useEffect(() => save('user', user), [user])
+  useEffect(() => save('favorites', favorites), [favorites])
+  useEffect(() => save('bookings', bookings), [bookings])
+  useEffect(() => save('listings', listings), [listings])
+  useEffect(() => save('chats', chats), [chats])
+  useEffect(() => save('notifications', notifications), [notifications])
+  useEffect(() => save('darkMode', darkMode), [darkMode])
+  useEffect(() => save('notifEnabled', notifEnabled), [notifEnabled])
+  useEffect(() => save('recentSearches', recentSearches), [recentSearches])
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = darkMode ? 'dark' : 'light'
+  }, [darkMode])
+
+  const showToast = useCallback((message, type = 'success') => {
+    setToast({ message, type, id: uid() })
+    clearTimeout(toastTimer.current)
+    toastTimer.current = setTimeout(() => setToast(null), 2600)
+  }, [])
+
+  const navigate = useCallback((name, params = {}) => {
+    setHistory((h) => (h[h.length - 1].name === name && JSON.stringify(h[h.length - 1].params) === JSON.stringify(params) ? h : [...h, { name, params }]))
+  }, [])
+  const goBack = useCallback(() => setHistory((h) => (h.length > 1 ? h.slice(0, -1) : h)), [])
+  const switchTab = useCallback((name) => setHistory([{ name, params: {} }]), [])
+  const canGoBack = history.length > 1
+
+  const roleHome = (role) => (role === 'admin' ? 'admin' : role === 'pemilik' ? 'owner' : 'home')
+
+  const login = useCallback((data) => {
+    const role = data.role || 'pencari'
+    const profile = {
+      name: data.name || (role === 'admin' ? 'Admin KOSKAMPUS' : role === 'pemilik' ? 'Ibu Sari' : 'Mahasiswa KOSKAMPUS'),
+      email: data.email || `${role}@koskampus.id`,
+      phone: data.phone || '0812-0000-0000',
+      campus: data.campus || 'Universitas Bojonegoro (UNIGORO)',
+      role,
+      provider: data.provider || 'local',
+      photo: data.photo || '',
+      googleId: data.googleId || '',
+      initials: (data.name || 'MK').split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase(),
+    }
+    setUser(profile)
+    setOnboarded(true)
+    showToast(`Selamat datang, ${profile.name.split(' ')[0]}!`)
+    switchTab(roleHome(role))
+  }, [showToast, switchTab])
+
+  const setRole = useCallback((role) => {
+    setUser((u) => (u ? { ...u, role } : { name: 'Pengguna KOSKAMPUS', email: 'demo@koskampus.id', campus: 'Universitas Bojonegoro (UNIGORO)', role, initials: 'PK' }))
+    switchTab(roleHome(role))
+    showToast(`Peran diubah ke ${role === 'pencari' ? 'Pencari Kos' : role === 'pemilik' ? 'Pemilik Kos' : 'Admin'}`)
+  }, [showToast, switchTab])
+
+  const logout = useCallback(() => {
+    setUser(null)
+    switchTab('home')
+    showToast('Kamu sudah keluar akun')
+  }, [showToast, switchTab])
+
+  const updateProfile = useCallback((data) => {
+    setUser((u) => {
+      if (!u) return u
+      return { ...u, ...data, initials: (data.name || u.name).split(' ').map((s) => s[0]).join('').slice(0, 2).toUpperCase() }
+    })
+    showToast('Profil berhasil diperbarui')
+  }, [showToast])
+
+  const toggleFavorite = useCallback((id) => {
+    setFavorites((f) => {
+      const exists = f.includes(id)
+      showToast(exists ? 'Dihapus dari favorit' : 'Disimpan ke favorit')
+      return exists ? f.filter((x) => x !== id) : [...f, id]
+    })
+  }, [showToast])
+
+  const addBooking = useCallback((kost, detail) => {
+    const booking = {
+      id: 'BK' + Date.now().toString().slice(-6),
+      kostId: kost.id,
+      kostName: kost.name,
+      kostImage: kost.images[0],
+      area: kost.area,
+      price: kost.price,
+      checkIn: detail.checkIn,
+      duration: detail.duration,
+      payment: detail.payment,
+      status: 'Menunggu Konfirmasi',
+      createdAt: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
+    }
+    setBookings((b) => [booking, ...b])
+    showToast('Pemesanan berhasil dibuat')
+    return booking
+  }, [showToast])
+
+  const cancelBooking = useCallback((id) => {
+    setBookings((b) => b.map((x) => (x.id === id ? { ...x, status: 'Dibatalkan' } : x)))
+    showToast('Pemesanan dibatalkan')
+  }, [showToast])
+
+  const updateBookingStatus = useCallback((id, status) => {
+    setBookings((b) => b.map((x) => (x.id === id ? { ...x, status } : x)))
+    showToast(`Pemesanan ${status.toLowerCase()}`)
+  }, [showToast])
+
+  const addListing = useCallback((data) => {
+    const listing = {
+      id: 'own-' + Date.now().toString().slice(-6),
+      name: data.name,
+      type: data.type,
+      city: data.city,
+      area: data.address,
+      address: data.address,
+      price: Number(data.price),
+      rating: 0,
+      reviews: 0,
+      size: data.size || '3 x 3 m',
+      available: Number(data.available || 1),
+      distance: '0.5 km dari Kampus',
+      landmark: data.landmark || 'Kampus terdekat',
+      images: [data.image || KOSTS[0].images[0]],
+      facilities: data.facilities || ['WiFi', 'Kasur', 'Lemari'],
+      description: data.description || 'Kost baru yang terdaftar di KOSKAMPUS.',
+      rules: ['Tidak diperbolehkan membawa tamu menginap', 'Wajib menjaga kebersihan'],
+      badges: ['Baru'],
+      owner: { name: 'Saya', phone: '0812-0000-0000', color: '#0B6E5E', since: '2026' },
+      coords: { lat: -6.2, lng: 106.8 },
+    }
+    setListings((l) => [listing, ...l])
+    showToast('Kost baru berhasil ditambahkan')
+    return listing
+  }, [showToast])
+
+  const sendMessage = useCallback((kostId, text) => {
+    if (!text.trim()) return
+    const message = { id: uid(), from: 'me', text: text.trim(), time: now() }
+    setChats((c) => ({ ...c, [kostId]: [...(c[kostId] || []), message] }))
+    setTimeout(() => {
+      const reply = { id: uid(), from: 'owner', text: AUTO_REPLIES[Math.floor(Math.random() * AUTO_REPLIES.length)], time: now() }
+      setChats((c) => ({ ...c, [kostId]: [...(c[kostId] || []), reply] }))
+    }, 1100)
+  }, [])
+
+  const markRead = useCallback((id) => {
+    setNotifications((n) => n.map((x) => (x.id === id ? { ...x, read: true } : x)))
+  }, [])
+  const markAllRead = useCallback(() => {
+    setNotifications((n) => n.map((x) => ({ ...x, read: true })))
+    showToast('Semua notifikasi ditandai dibaca')
+  }, [showToast])
+
+  const addRecentSearch = useCallback((term) => {
+    if (!term.trim()) return
+    setRecentSearches((r) => [term.trim(), ...r.filter((x) => x.toLowerCase() !== term.trim().toLowerCase())].slice(0, 6))
+  }, [])
+
+  const value = useMemo(() => ({
+    onboarded, setOnboarded, user, login, logout, updateProfile, setRole,
+    favorites, toggleFavorite, bookings, addBooking, cancelBooking, updateBookingStatus,
+    listings, addListing,
+    chats, sendMessage, notifications, markRead, markAllRead,
+    darkMode, setDarkMode, notifEnabled, setNotifEnabled,
+    recentSearches, addRecentSearch,
+    toast, showToast, route, navigate, goBack, switchTab, canGoBack,
+  }), [onboarded, user, login, logout, updateProfile, setRole, favorites, toggleFavorite, bookings, addBooking, cancelBooking, updateBookingStatus,
+    listings, addListing, chats, sendMessage, notifications, markRead, markAllRead, darkMode, notifEnabled, recentSearches, addRecentSearch,
+    toast, showToast, route, navigate, goBack, switchTab, canGoBack])
+
+  return <AppContext.Provider value={value}>{children}</AppContext.Provider>
+}
+
+export function useApp() {
+  const ctx = useContext(AppContext)
+  if (!ctx) throw new Error('useApp harus dipakai di dalam AppProvider')
+  return ctx
+}

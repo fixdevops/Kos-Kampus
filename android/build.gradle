@@ -1,0 +1,47 @@
+// Top-level build file where you can add configuration options common to all sub-projects/modules.
+
+buildscript {
+    
+    repositories {
+        // Mirror first: dl.google.com can be unreliable on some networks.
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.7.2'
+        classpath 'com.google.gms:google-services:4.4.2'
+
+        // NOTE: Do not place your application dependencies here; they belong
+        // in the individual module build.gradle files
+    }
+}
+
+apply from: "variables.gradle"
+
+allprojects {
+    repositories {
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
+        google()
+        mavenCentral()
+    }
+
+    // Capacitor 7 plugin templates declare Java 21, but this project builds with JDK 17.
+    // Pin every Android module back to Java 17 so the APK can be assembled locally.
+    afterEvaluate { project ->
+        def androidExtension = project.extensions.findByName('android')
+        if (androidExtension != null && androidExtension.hasProperty('compileOptions')) {
+            androidExtension.compileOptions.sourceCompatibility JavaVersion.VERSION_17
+            androidExtension.compileOptions.targetCompatibility JavaVersion.VERSION_17
+        }
+    }
+
+    // Annotation extraction downloads extra lint jars and is not needed for a debug APK.
+    tasks.matching { it.name.startsWith('extract') && it.name.endsWith('Annotations') }.configureEach { enabled = false }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}

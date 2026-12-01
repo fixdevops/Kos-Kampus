@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KOSKAMPUS</string>
+    <string name="title_activity_main">KOSKAMPUS</string>
+    <string name="package_name">com.koskampus.app</string>
+    <string name="custom_url_scheme">com.koskampus.app</string>
+</resources>
