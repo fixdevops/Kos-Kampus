@@ -13,8 +13,11 @@ const DURATIONS = [1, 3, 6, 12]
 const PAYMENTS = ['Transfer Bank', 'KOSKAMPUS Pay', 'Tunai di Lokasi']
 
 export default function Detail() {
-  const { route, goBack, navigate, favorites, toggleFavorite, addBooking, showToast } = useApp()
+  const { route, goBack, navigate, favorites, toggleFavorite, addBooking, showToast, user } = useApp()
   const kost = KOSTS.find((k) => k.id === route.params?.id) || KOSTS[0]
+  const canBook = user?.role === 'pencari'
+  const canFavorite = user?.role === 'pencari'
+  const canChat = user?.role === 'pencari' || user?.role === 'pemilik'
   const [image, setImage] = useState(0)
   const [bookingOpen, setBookingOpen] = useState(false)
   const [checkIn, setCheckIn] = useState(todayISO())
@@ -29,9 +32,10 @@ export default function Detail() {
   const tapHaptic = () => import('@capacitor/haptics').then(({ Haptics }) => Haptics.impact({ style: 'Light' })).catch(() => {})
 
   const confirmBooking = () => {
-    addBooking(kost, { checkIn, duration, payment })
+    if (!canBook) return
+    const booking = addBooking(kost, { checkIn, duration, payment })
     setBookingOpen(false)
-    navigate('bookings')
+    if (booking) navigate('bookings')
   }
 
   return (
@@ -43,9 +47,11 @@ export default function Detail() {
           <button className="round-btn" onClick={goBack} aria-label="Kembali"><ArrowLeft size={19} /></button>
           <div className="row" style={{ gap: 8 }}>
             <button className="round-btn" onClick={() => { shareApp(kost.name, `Lihat ${kost.name} di KOSKAMPUS — ${rupiah(kost.price)}/bulan`); tapHaptic() }} aria-label="Bagikan"><Share2 size={18} /></button>
-            <button className="round-btn" onClick={() => { toggleFavorite(kost.id); tapHaptic() }} aria-label="Favorit">
-              <Heart size={18} color={liked ? '#E5484D' : '#13241F'} fill={liked ? '#E5484D' : 'none'} />
-            </button>
+            {canFavorite && (
+              <button className="round-btn" onClick={() => { toggleFavorite(kost.id); tapHaptic() }} aria-label="Favorit">
+                <Heart size={18} color={liked ? '#E5484D' : '#13241F'} fill={liked ? '#E5484D' : 'none'} />
+              </button>
+            )}
           </div>
         </div>
         <div className="gallery-thumbs">
@@ -166,11 +172,13 @@ export default function Detail() {
       </div>
 
       <div className="sticky-bottom">
-        <button className="icon-btn" onClick={() => toggleFavorite(kost.id)} aria-label="Simpan favorit">
-          <Heart size={19} color={liked ? '#E5484D' : 'currentColor'} fill={liked ? '#E5484D' : 'none'} />
-        </button>
-        <button className="btn btn-outline" onClick={() => navigate('chat', { id: kost.id })}><MessageCircle size={17} /> Chat</button>
-        <button className="btn" onClick={() => setBookingOpen(true)}><CalendarDays size={17} /> Pesan Kost</button>
+        {canFavorite && (
+          <button className="icon-btn" onClick={() => toggleFavorite(kost.id)} aria-label="Simpan favorit">
+            <Heart size={19} color={liked ? '#E5484D' : 'currentColor'} fill={liked ? '#E5484D' : 'none'} />
+          </button>
+        )}
+        {canChat && <button className="btn btn-outline" onClick={() => navigate('chat', { id: kost.id })}><MessageCircle size={17} /> Chat</button>}
+        {canBook && <button className="btn" onClick={() => setBookingOpen(true)}><CalendarDays size={17} /> Pesan Kost</button>}
       </div>
 
       <Modal open={bookingOpen} onClose={() => setBookingOpen(false)} title="Pesan kost" subtitle={kost.name}>

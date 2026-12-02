@@ -185,7 +185,13 @@ export function AppProvider({ children }) {
   }, [syncSupabaseUser])
 
   const setRole = useCallback((role) => {
-    setUser((u) => (u ? { ...u, role } : { name: 'Pengguna KOSKAMPUS', email: 'demo@koskampus.id', campus: 'Universitas Bojonegoro (UNIGORO)', role, initials: 'PK' }))
+    setUser((u) => {
+      if (!u) return u
+      // Admin access cannot be self-granted. Admin can switch demo roles only if already admin.
+      if (role === 'admin' && u.role !== 'admin') return u
+      if (u.role !== 'admin' && u.role !== role && role === 'pemilik' && u.provider === 'supabase-google') return u
+      return { ...u, role }
+    })
     switchTab(roleHome(role))
     showToast(`Peran diubah ke ${role === 'pencari' ? 'Pencari Kos' : role === 'pemilik' ? 'Pemilik Kos' : 'Admin'}`)
   }, [showToast, switchTab])
@@ -217,14 +223,19 @@ export function AppProvider({ children }) {
   }, [showToast])
 
   const toggleFavorite = useCallback((id) => {
+    if (user?.role !== 'pencari') return
     setFavorites((f) => {
       const exists = f.includes(id)
       showToast(exists ? 'Dihapus dari favorit' : 'Disimpan ke favorit')
       return exists ? f.filter((x) => x !== id) : [...f, id]
     })
-  }, [showToast])
+  }, [showToast, user?.role])
 
   const addBooking = useCallback((kost, detail) => {
+    if (user?.role !== 'pencari') {
+      showToast('Fitur pemesanan kost hanya untuk pencari kos', 'error')
+      return null
+    }
     const booking = {
       id: 'BK' + Date.now().toString().slice(-6),
       kostId: kost.id,
@@ -241,19 +252,25 @@ export function AppProvider({ children }) {
     setBookings((b) => [booking, ...b])
     showToast('Pemesanan berhasil dibuat')
     return booking
-  }, [showToast])
+  }, [showToast, user?.role])
 
   const cancelBooking = useCallback((id) => {
+    if (user?.role !== 'pencari') return
     setBookings((b) => b.map((x) => (x.id === id ? { ...x, status: 'Dibatalkan' } : x)))
     showToast('Pemesanan dibatalkan')
-  }, [showToast])
+  }, [showToast, user?.role])
 
   const updateBookingStatus = useCallback((id, status) => {
+    if (user?.role !== 'pemilik' && user?.role !== 'admin') return
     setBookings((b) => b.map((x) => (x.id === id ? { ...x, status } : x)))
     showToast(`Pemesanan ${status.toLowerCase()}`)
-  }, [showToast])
+  }, [showToast, user?.role])
 
   const addListing = useCallback((data) => {
+    if (user?.role !== 'pemilik') {
+      showToast('Fitur tambah kost hanya untuk pemilik kos', 'error')
+      return null
+    }
     const listing = {
       id: 'own-' + Date.now().toString().slice(-6),
       name: data.name,
@@ -279,17 +296,18 @@ export function AppProvider({ children }) {
     setListings((l) => [listing, ...l])
     showToast('Kost baru berhasil ditambahkan')
     return listing
-  }, [showToast])
+  }, [showToast, user?.role])
 
   const sendMessage = useCallback((kostId, text) => {
     if (!text.trim()) return
+    if (user?.role !== 'pencari' && user?.role !== 'pemilik') return
     const message = { id: uid(), from: 'me', text: text.trim(), time: now() }
     setChats((c) => ({ ...c, [kostId]: [...(c[kostId] || []), message] }))
     setTimeout(() => {
       const reply = { id: uid(), from: 'owner', text: AUTO_REPLIES[Math.floor(Math.random() * AUTO_REPLIES.length)], time: now() }
       setChats((c) => ({ ...c, [kostId]: [...(c[kostId] || []), reply] }))
     }, 1100)
-  }, [])
+  }, [user?.role])
 
   const markRead = useCallback((id) => {
     setNotifications((n) => n.map((x) => (x.id === id ? { ...x, read: true } : x)))

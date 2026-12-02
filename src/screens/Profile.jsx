@@ -54,11 +54,13 @@ export default function Profile() {
         </div>
       )}
 
-      <div className="stat-grid" style={{ marginTop: 14 }}>
-        <div className="stat"><strong>{favorites.length}</strong><small>Favorit</small></div>
-        <div className="stat"><strong>{bookings.length}</strong><small>Pemesanan</small></div>
-        <div className="stat"><strong>{chatCount}</strong><small>Pesan</small></div>
-      </div>
+      {currentRole === 'pencari' && (
+        <div className="stat-grid" style={{ marginTop: 14 }}>
+          <div className="stat"><strong>{favorites.length}</strong><small>Favorit</small></div>
+          <div className="stat"><strong>{bookings.length}</strong><small>Pemesanan</small></div>
+          <div className="stat"><strong>{chatCount}</strong><small>Pesan</small></div>
+        </div>
+      )}
 
       <div className="section">
         <h2 className="section-title" style={{ fontSize: 15, marginBottom: 10 }}>Peran & akses</h2>
@@ -102,7 +104,7 @@ export default function Profile() {
 
       <Modal open={roleOpen} onClose={() => setRoleOpen(false)} title="Pilih peran" subtitle="Tampilan dan fitur akan menyesuaikan peranmu">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-          {ROLES.map((r) => {
+          {ROLES.filter((r) => r.id !== 'admin' || currentRole === 'admin').map((r) => {
             const Icon = ROLE_ICONS[r.icon]
             const active = r.id === currentRole
             return (

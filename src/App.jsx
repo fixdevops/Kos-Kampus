@@ -37,20 +37,37 @@ const ADMIN_TABS = [
   { name: 'admin', label: 'Dashboard', icon: ShieldCheck },
   { name: 'bookings', label: 'Pemesanan', icon: CalendarDays },
   { name: 'explore', label: 'Katalog', icon: Compass },
+  { name: 'notifications', label: 'Notifikasi', icon: Bell },
   { name: 'profile', label: 'Profil', icon: User },
 ]
 
 const sideFor = (role) => {
-  const tabs = role === 'admin' ? ADMIN_TABS : role === 'pemilik' ? OWNER_TABS : SEARCHER_TABS
-  return [...tabs, ...(role === 'pencari'
-    ? [{ name: 'bookings', label: 'Pemesanan', icon: CalendarDays }, { name: 'notifications', label: 'Notifikasi', icon: Bell }]
-    : [{ name: 'notifications', label: 'Notifikasi', icon: Bell }])]
+  const tabs = role === 'admin' ? ADMIN_TABS : role === 'pemilik' ? OWNER_TABS : [...SEARCHER_TABS, { name: 'bookings', label: 'Pemesanan', icon: CalendarDays }, { name: 'notifications', label: 'Notifikasi', icon: Bell }]
+  return tabs
 }
 
 const roleHome = (role) => (role === 'admin' ? 'admin' : role === 'pemilik' ? 'owner' : 'home')
 
-function Screen({ route }) {
-  switch (route.name) {
+function Screen({ route, role }) {
+  const name = route.name
+
+  // Role guards: hiding navigation is not enough; block direct route access too.
+  if (name === 'auth') return <Auth />
+  if (name === 'admin') return role === 'admin' ? <AdminDashboard /> : null
+  if (name === 'owner') return role === 'pemilik' ? <OwnerDashboard /> : null
+
+  if (role === 'admin') {
+    const allowed = ['admin', 'bookings', 'explore', 'detail', 'notifications', 'profile', 'auth']
+    if (!allowed.includes(name)) return null
+  } else if (role === 'pemilik') {
+    const allowed = ['owner', 'chat', 'bookings', 'explore', 'detail', 'notifications', 'profile', 'auth']
+    if (!allowed.includes(name)) return null
+  } else {
+    const allowed = ['home', 'explore', 'detail', 'favorites', 'chat', 'bookings', 'notifications', 'profile', 'auth']
+    if (!allowed.includes(name)) return null
+  }
+
+  switch (name) {
     case 'explore': return <Explore />
     case 'detail': return <Detail />
     case 'favorites': return <Favorites />
@@ -58,10 +75,10 @@ function Screen({ route }) {
     case 'bookings': return <Bookings />
     case 'notifications': return <Notifications />
     case 'profile': return <Profile />
-    case 'auth': return <Auth />
     case 'admin': return <AdminDashboard />
     case 'owner': return <OwnerDashboard />
-    default: return <HomeScreen />
+    case 'home': return <HomeScreen />
+    default: return role === 'admin' ? <AdminDashboard /> : role === 'pemilik' ? <OwnerDashboard /> : <HomeScreen />
   }
 }
 
@@ -135,7 +152,7 @@ function Shell() {
             {user ? (user.initials || user.name.slice(0, 2).toUpperCase()) : <User size={17} />}
           </button>
         </header>
-        <Screen route={route} />
+        <Screen route={route} role={role} />
       </div>
 
       {!hideNav && (
